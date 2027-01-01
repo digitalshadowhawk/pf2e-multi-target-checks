@@ -770,7 +770,7 @@ function modifierLine(label, value, significance, onDefense) {
     return `<span${css}>${trimLabel(label)} ${signed(value)}</span>${where}`;
 }
 
-function buildBreakdownTooltip({ message, entry, result, roll, dcText, showDC, showResults, showDetails, significant }) {
+function buildBreakdownTooltip({ message, entry, result, roll, dcText, showDC, showDetails, significant }) {
     const lines = [];
 
     const checkName = message.item?.name ?? null;
@@ -782,10 +782,10 @@ function buildBreakdownTooltip({ message, entry, result, roll, dcText, showDC, s
 
     let summary = "";
     if (showDetails) summary += `(<i class="fa-solid fa-dice-d20"></i> ${getDieResult(roll)}) `;
-    if (showResults) {
-        const outcome = game.i18n.localize(`PF2E.Check.Result.Degree.Check.${result.outcome}`);
-        summary += showDC ? localize("tooltip.withOffset", { outcome, offset: signed(result.total - result.dc) }) : outcome;
-    }
+    
+    const outcome = game.i18n.localize(`PF2E.Check.Result.Degree.Check.${result.outcome}`);
+    summary += showDC ? localize("tooltip.withOffset", { outcome, offset: signed(result.total - result.dc) }) : outcome;
+    
     if (summary) lines.push(localize("tooltip.result", { result: summary }));
 
     if (showDetails) {
@@ -1172,7 +1172,6 @@ function renderTargets(message, html) {
                 roll,
                 dcText,
                 showDC,
-                showResults,
                 showDetails,
                 significant,
             });
