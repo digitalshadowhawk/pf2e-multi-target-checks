@@ -113,8 +113,10 @@ function getContext(message) {
 }
 
 const getEntries = (message) => message?.getFlag?.(MODULE_ID, "targets") ?? [];
-        const getMessageModifiers = (message) => message.flags?.[game.system.id]?.modifiers ?? [];
-        const isActive = (m) => m.enabled && !m.ignored;
+const getMessageModifiers = (message) => message.flags?.[game.system.id]?.modifiers ?? [];
+const isActive = (m) => m.enabled && !m.ignored;
+const entryRollMods = (entry) => entry.rollMods ?? entry.mm?.rollMods ?? null;
+const entryDcMods = (entry) => entry.dcMods ?? entry.mm?.dcMods ?? [];
 
 function getMultiTargets(selfActor, selfToken) {
     const selfUuid = selfToken?.uuid ?? null;
@@ -278,7 +280,7 @@ function getDcModifierList(context) {
     const armorSlugs = new Set([armor?.slug, armor?.system?.baseItem].filter(Boolean));
 
     return statistic.modifiers
-        .filter((m) => isActive(m) && !armorSlugs.has(m.slug))
+        .filter((m) => m.enabled && !m.ignored && !armorSlugs.has(m.slug))
         .map(serializeModifier);
 }
 
@@ -703,8 +705,8 @@ function getSignificantModifiers(message, entry, result, roll, isAC) {
 
     try {
         if (entry.primary) return mm.getSignificantModifiersOfMessage(message) ?? [];
-        const rollSource = entry.rollMods ?? entry.mm?.rollMods;
-        const dcSource = entry.dcMods ?? entry.mm?.dcMods ?? [];
+        const rollSource = entryRollMods(entry);
+        const dcSource = entryDcMods(entry);
         if (!rollSource) return [];
 
         const rollMods = mm.filterOutIgnoredModifiers(rollSource);
@@ -744,14 +746,14 @@ function getRowRollModifiers(message, entry) {
         const messageMods = getMessageModifiers(message);
         return messageMods.filter(isActive);
     }
-    return entry.rollMods ?? entry.mm?.rollMods ?? [];
+    return entryRollMods(entry) ?? [];
 }
 
 const PERMANENT_DEFENSE_TYPES = new Set(["ability", "proficiency", "item", "potency"]);
 
 function getRowDefenseModifiers(entry) {
-    const full = entry.dcMods?.length ? entry.dcMods : entry.mm?.dcMods;
-    if (!full?.length) return entry.dcModifiers ?? [];
+    const full = entryDcMods(entry);
+    if (!full.length) return entry.dcModifiers ?? [];
 
     const contextual = new Set((entry.dcModifiers ?? []).map((m) => `${m.label}:${m.modifier}`));
     return full.filter(
@@ -782,11 +784,9 @@ function buildBreakdownTooltip({ message, entry, result, roll, dcText, showDC, s
 
     let summary = "";
     if (showDetails) summary += `(<i class="fa-solid fa-dice-d20"></i> ${getDieResult(roll)}) `;
-    
     const outcome = game.i18n.localize(`PF2E.Check.Result.Degree.Check.${result.outcome}`);
     summary += showDC ? localize("tooltip.withOffset", { outcome, offset: signed(result.total - result.dc) }) : outcome;
-    
-    if (summary) lines.push(localize("tooltip.result", { result: summary }));
+    lines.push(localize("tooltip.result", { result: summary }));
 
     if (showDetails) {
         const remaining = [...significant];
@@ -812,7 +812,6 @@ function buildBreakdownTooltip({ message, entry, result, roll, dcText, showDC, s
 
     return `<div class="pf2e-mtc-tooltip">${lines.map((line) => `<div>${line}</div>`).join("")}</div>`;
 }
-
 
 /* -------------------------------------------- */
 /*  Toolbelt damage targets                     */
