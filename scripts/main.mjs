@@ -203,10 +203,14 @@ async function probeAll(targets, primaryDoc, rollFn) {
     return probes;
 }
 
-function registerPrimary(probes) {
+async function withPrimary(probes, fn) {
     const id = foundry.utils.randomID();
     pendingPrimaries.set(id, probes);
-    return id;
+    try {
+        return await fn(`${PRIMARY_PREFIX}${id}`);
+    } finally {
+        pendingPrimaries.delete(id);
+    }
 }
 
 function getContextualDcModifiers(context) {
@@ -225,9 +229,13 @@ function getContextualDcModifiers(context) {
         .map((m) => ({ label: m.label, modifier: m.modifier }));
 }
 
-function captureProbe(id, check, context, options) {
+function primeCheck(check, context, options) {
     if (typeof context.mapIncreases === "number") options.add(`map:increases:${context.mapIncreases}`);
     if (!context.isReroll && options.size > 0) check.calculateTotal(options);
+}
+
+function captureProbe(id, check, context, options) {
+    primeCheck(check, context, options);
 
     probeResults.set(id, {
         totalModifier: check.totalModifier,
@@ -291,8 +299,7 @@ async function probeStrike(context) {
     if (!strike) return null;
     const { targets, variant } = strike;
 
-    const probes = await probeAll(targets, context.target?.token ?? null, (token, marker) => probeVariant(variant, token, marker));
-    return registerPrimary(probes);
+    return probeAll(targets, context.target?.token ?? null, (token, marker) => probeVariant(variant, token, marker));
 }
 
 /* -------------------------------------------- */
@@ -315,8 +322,7 @@ function parseSeparateMarker(value) {
 const separateCarries = new Map();
 
 function snapshotBeforeDialog(check, context, options) {
-    if (typeof context.mapIncreases === "number") options.add(`map:increases:${context.mapIncreases}`);
-    if (!context.isReroll && options.size > 0) check.calculateTotal(options);
+    primeCheck(check, context, options);
 
     return {
         modifiers: new Map(check.modifiers.map((m) => [m, m.ignored])),
@@ -459,14 +465,12 @@ async function onCheckRoll(wrapped, check, context = {}, event = null, callback)
     }
 
     if (isPrimaryStrike(context) && !findMarker(options, PRIMARY_PREFIX)) {
-        const primaryId = await probeStrike(context);
-        if (primaryId) {
-            options.add(`${PRIMARY_PREFIX}${primaryId}`);
-            try {
-                return await wrapped(check, context, event, callback);
-            } finally {
-                pendingPrimaries.delete(primaryId);
-            }
+        const probes = await probeStrike(context);
+        if (probes) {
+            return withPrimary(probes, (marker) => {
+                options.add(marker);
+                return wrapped(check, context, event, callback);
+            });
         }
     }
 
@@ -518,12 +522,7 @@ async function onStatisticCheckRoll(wrapped, args = {}) {
             }),
     );
 
-    const primaryId = registerPrimary(probes);
-    try {
-        return await wrapped({ ...args, extraRollOptions: [...extra, `${PRIMARY_PREFIX}${primaryId}`] });
-    } finally {
-        pendingPrimaries.delete(primaryId);
-    }
+    return withPrimary(probes, (marker) => wrapped({ ...args, extraRollOptions: [...extra, marker] }));
 }
 
 async function rollStatisticSeparately(wrapped, args, extra, selfToken, ordered) {
