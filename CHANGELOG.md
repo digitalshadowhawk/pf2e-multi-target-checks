@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
 - Standardized repo layout and release workflow
+- various fixes and code cleanup
 
 ## 0.7.0
 Improvements
