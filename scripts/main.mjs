@@ -824,6 +824,15 @@ function toolbeltTargetHelper() {
 
 const DAMAGE_TARGETS_TTL_MS = 10_000;
 
+function setPendingDamage(message, tokens, rollTarget = null) {
+    pendingDamageTargets = {
+        actorUuid: message.actor?.uuid ?? null,
+        tokens,
+        rollTarget,
+        expires: Date.now() + DAMAGE_TARGETS_TTL_MS
+    };
+}
+
 const DAMAGE_BUTTONS = `[data-action="strike-damage"], [data-action="elemental-blast-damage"]`;
 
 function attachDamageTargeting(message, html) {
@@ -842,12 +851,7 @@ function attachDamageTargeting(message, html) {
                     ? [context.target?.token].filter(Boolean)
                     : tokensForOutcome(message, button.dataset.outcome === "success" ? "success" : "criticalSuccess");
 
-                pendingDamageTargets = {
-                    actorUuid: message.actor?.uuid ?? null,
-                    tokens,
-                    rollTarget: isSeparate ? (context.target?.token ?? null) : null,
-                    expires: Date.now() + DAMAGE_TARGETS_TTL_MS
-                };
+                setPendingDamage(message, tokens, isSeparate ? (context.target?.token ?? null) : null);
             },
             true,
         );
@@ -882,12 +886,7 @@ function attachSpellDamageTargeting(message, html) {
                 const tokens = findSpellAttackHits(message);
                 if (!tokens) return;
 
-                pendingDamageTargets = {
-                    actorUuid: message.actor?.uuid ?? null,
-                    tokens,
-                    rollTarget: null,
-                    expires: Date.now() + DAMAGE_TARGETS_TTL_MS,
-                };
+                setPendingDamage(message, tokens);
             },
             true,
         );
