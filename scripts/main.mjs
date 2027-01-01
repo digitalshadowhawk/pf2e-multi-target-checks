@@ -527,36 +527,32 @@ async function onStatisticCheckRoll(wrapped, args = {}) {
 
 async function rollStatisticSeparately(wrapped, args, extra, selfToken, ordered) {
     const sequenceId = foundry.utils.randomID();
+    let last = null;
+    let rolled = 0;
     try {
-        return await rollStatisticSequence(wrapped, args, extra, selfToken, ordered, sequenceId);
+        for (const token of ordered) {
+            if (isBeyondMaxRange(args, selfToken, token)) {
+                ui.notifications.warn(`${token.name}: ${game.i18n.localize("PF2E.Action.Strike.OutOfRange")}`);
+                continue;
+            }
+
+            const isFirst = rolled === 0;
+            const roll = await wrapped({
+                ...args,
+                ...(isFirst ? {} : { event: undefined, skipDialog: true }),
+                target: token.actor,
+                token: selfToken,
+                modifiers: args.modifiers?.map((m) => m.clone?.() ?? m),
+                extraRollOptions: [...extra, separateMarker(sequenceId, rolled)],
+            });
+            if (isFirst && !roll) return null;
+            rolled++;
+            last = roll ?? last;
+        }
+        return last;
     } finally {
         separateCarries.delete(sequenceId);
     }
-}
-
-async function rollStatisticSequence(wrapped, args, extra, selfToken, ordered, sequenceId) {
-    let last = null;
-    let rolled = 0;
-    for (const token of ordered) {
-        if (isBeyondMaxRange(args, selfToken, token)) {
-            ui.notifications.warn(`${token.name}: ${game.i18n.localize("PF2E.Action.Strike.OutOfRange")}`);
-            continue;
-        }
-
-        const isFirst = rolled === 0;
-        const roll = await wrapped({
-            ...args,
-            ...(isFirst ? {} : { event: undefined, skipDialog: true }),
-            target: token.actor,
-            token: selfToken,
-            modifiers: args.modifiers?.map((m) => m.clone?.() ?? m),
-            extraRollOptions: [...extra, separateMarker(sequenceId, rolled)],
-        });
-        if (isFirst && !roll) return null;
-        rolled++;
-        last = roll ?? last;
-    }
-    return last;
 }
 
 function isBeyondMaxRange(args, selfToken, token) {
