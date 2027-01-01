@@ -270,7 +270,7 @@ function getDcModifierList(context) {
         .map(serializeModifier);
 }
 
-async function probeStrike(context) {
+function resolveStrike(context) {
     const actor = context.token?.actor ?? (context.actor?.id ? game.actors.get(context.actor.id) : null);
     if (!actor) return null;
 
@@ -279,6 +279,14 @@ async function probeStrike(context) {
 
     const variant = findStrike(actor, context.identifier)?.variants?.[context.mapIncreases ?? 0];
     if (typeof variant?.roll !== "function") return null;
+
+    return { targets, variant };
+}
+
+async function probeStrike(context) {
+    const strike = resolveStrike(context);
+    if (!strike) return null;
+    const { targets, variant } = strike;
 
     const probes = await probeAll(targets, context.target?.token ?? null, (token, marker) =>
         variant.roll({ target: token, options: [marker], consumeAmmo: false, createMessage: false }),
@@ -390,14 +398,9 @@ async function getCallerAdditions(variant, check, context) {
 }
 
 async function rollStrikeSeparately(check, context, event) {
-    const actor = context.token?.actor ?? (context.actor?.id ? game.actors.get(context.actor.id) : null);
-    if (!actor) return false;
-
-    const targets = getMultiTargets(actor, context.token);
-    if (targets.length < 2) return false;
-
-    const variant = findStrike(actor, context.identifier)?.variants?.[context.mapIncreases ?? 0];
-    if (typeof variant?.roll !== "function") return false;
+    const strike = resolveStrike(context);
+    if (!strike) return false;
+    const { targets, variant } = strike;
 
     const additions = await getCallerAdditions(variant, check, context);
 
