@@ -283,14 +283,15 @@ function resolveStrike(context) {
     return { targets, variant };
 }
 
+const probeVariant = (variant, token, marker) =>
+    variant.roll({ target: token, options: [marker], consumeAmmo: false, createMessage: false });
+
 async function probeStrike(context) {
     const strike = resolveStrike(context);
     if (!strike) return null;
     const { targets, variant } = strike;
 
-    const probes = await probeAll(targets, context.target?.token ?? null, (token, marker) =>
-        variant.roll({ target: token, options: [marker], consumeAmmo: false, createMessage: false }),
-    );
+    const probes = await probeAll(targets, context.target?.token ?? null, (token, marker) => probeVariant(variant, token, marker));
     return registerPrimary(probes);
 }
 
@@ -383,9 +384,7 @@ async function getCallerAdditions(variant, check, context) {
     const primaryToken = context.target?.token?.object;
     if (!primaryToken) return none;
 
-    const baseline = await runProbe((marker) =>
-        variant.roll({ target: primaryToken, options: [marker], consumeAmmo: false, createMessage: false }),
-    );
+    const baseline = await runProbe((marker) => probeVariant(variant, primaryToken, marker));
     if (!baseline) return none;
 
     const baselineOptions = new Set(baseline.options);
