@@ -112,6 +112,10 @@ function getContext(message) {
     return message.flags?.[game.system.id]?.context ?? null;
 }
 
+const getEntries = (message) => message?.getFlag?.(MODULE_ID, "targets") ?? [];
+        const getMessageModifiers = (message) => message.flags?.[game.system.id]?.modifiers ?? [];
+        const isActive = (m) => m.enabled && !m.ignored;
+
 function getMultiTargets(selfActor, selfToken) {
     const selfUuid = selfToken?.uuid ?? null;
     return [...game.user.targets].filter((token) => {
@@ -248,7 +252,7 @@ function captureProbe(id, check, context, options) {
         })),
         options: stripMarkers(options),
         modifierSlugs: check.modifiers.map((m) => m.slug),
-        rollMods: check.modifiers.filter((m) => m.enabled && !m.ignored).map(serializeModifier),
+        rollMods: check.modifiers.filter(isActive).map(serializeModifier),
         dcMods: getDcModifierList(context)
     });
 }
@@ -274,7 +278,7 @@ function getDcModifierList(context) {
     const armorSlugs = new Set([armor?.slug, armor?.system?.baseItem].filter(Boolean));
 
     return statistic.modifiers
-        .filter((m) => m.enabled && !m.ignored && !armorSlugs.has(m.slug))
+        .filter((m) => isActive(m) && !armorSlugs.has(m.slug))
         .map(serializeModifier);
 }
 
@@ -566,9 +570,9 @@ function isBeyondMaxRange(args, selfToken, token) {
 }
 
 async function onRerollFromMessage(wrapped, message, ...args) {
-    const entries = message?.getFlag?.(MODULE_ID, "targets");
+    const entries = getEntries(message);
     const primaryId = findMarker(getContext(message)?.options, PRIMARY_PREFIX);
-    if (!entries?.length || !primaryId) return wrapped(message, ...args);
+    if (!entries.length || !primaryId) return wrapped(message, ...args);
 
     pendingRerolls.set(primaryId, entries);
     try {
@@ -659,14 +663,14 @@ function buildEntries(message, context, probes) {
 }
 
 function mergeRollMods(message, primaryProbe, probe) {
-    const messageMods = message.flags?.[game.system.id]?.modifiers ?? [];
+    const messageMods = getMessageModifiers(message);
     const primarySlugs = new Set(primaryProbe?.rollMods?.map((m) => m.slug) ?? []);
 
     const switchedOff = new Set(
-        messageMods.filter((m) => (!m.enabled || m.ignored) && primarySlugs.has(m.slug)).map((m) => m.slug),
+        messageMods.filter((m) => !isActive(m) && primarySlugs.has(m.slug)).map((m) => m.slug),
     );
     const added = messageMods
-        .filter((m) => m.enabled && !m.ignored && !primarySlugs.has(m.slug))
+        .filter((m) => isActive(m) && !primarySlugs.has(m.slug))
         .map(serializeModifier);
 
     return [...probe.rollMods.filter((m) => !switchedOff.has(m.slug)), ...added];
@@ -737,8 +741,8 @@ function strongestSignificance(significant) {
 
 function getRowRollModifiers(message, entry) {
     if (entry.primary) {
-        const messageMods = message.flags?.[game.system.id]?.modifiers ?? [];
-        return messageMods.filter((m) => m.enabled && !m.ignored);
+        const messageMods = getMessageModifiers(message);
+        return messageMods.filter(isActive);
     }
     return entry.rollMods ?? entry.mm?.rollMods ?? [];
 }
@@ -840,7 +844,7 @@ function attachDamageTargeting(message, html) {
     if (!context) return;
 
     const isSeparate = !!findMarker(context.options, SEPARATE_PREFIX);
-    const isMulti = !!message.getFlag(MODULE_ID, "targets")?.length;
+    const isMulti = getEntries(message).length > 0;
     if (!isSeparate && !isMulti) return;
 
     for (const button of html.querySelectorAll(DAMAGE_BUTTONS)) {
@@ -1041,9 +1045,9 @@ function resolveEntry(entry, context, roll) {
 }
 
 function getResults(message) {
-    const entries = message.getFlag(MODULE_ID, "targets");
+    const entries = getEntries(message);
     const roll = message.rolls?.[0];
-    if (!entries?.length || !roll) return null;
+    if (!entries.length || !roll) return null;
 
     const context = getContext(message);
     return entries.map((entry) => ({ uuid: entry.uuid, delta: entry.delta ?? null, ...resolveEntry(entry, context, roll) }));
@@ -1066,8 +1070,8 @@ function isTokenHidden(tokenDoc) {
 }
 
 function renderTargets(message, html) {
-    const entries = message.getFlag(MODULE_ID, "targets");
-    if (!entries?.length) return;
+    const entries = getEntries(message);
+    if (!entries.length) return;
     if (message.isContentVisible === false) return;
 
     const roll = message.rolls?.[0];
